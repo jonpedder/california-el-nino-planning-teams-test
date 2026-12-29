@@ -334,7 +334,6 @@ async function initializeMap() {
     customElements.whenDefined("arcgis-scene")
   ]);
   elements.map.itemId = APP_CONFIG.webMapId;
-  elements.scene.itemId = APP_CONFIG.webSceneId;
 
   try {
     await waitForComponentView(elements.map);
@@ -348,25 +347,6 @@ async function initializeMap() {
     elements.mapState.classList.add("error");
     setDataStatus("Map unavailable", "error");
     return;
-  }
-
-  try {
-    await waitForComponentView(elements.scene);
-    state.sceneReady = true;
-    elements.scene.view.qualityProfile = "medium";
-    elements.scene.view.environment = {
-      lighting: { type: "virtual", directShadowsEnabled: true },
-      atmosphereEnabled: true,
-      starsEnabled: false
-    };
-  } catch (sceneError) {
-    state.sceneReady = false;
-    state.sceneLastError = { name: sceneError?.name, message: sceneError?.message, stack: sceneError?.stack };
-    console.warn("3D scene initialization unavailable; continuing with the 2D planning map.", sceneError);
-    elements.view3dButtons.forEach((button) => {
-      button.disabled = false;
-      button.title = "3D is still loading — select to retry";
-    });
   }
 
   try {
@@ -386,10 +366,13 @@ async function initializeMap() {
   }
 
   configureMeasurementTools();
-  configureTimeSliders();
+  configureTimeSliders(elements.map);
   captureStartupMapState();
   elements.mapState.hidden = true;
   elements.mapState.classList.remove("error");
+
+  // The hidden 3D scene loads after the 2D map so it does not compete with the first view.
+  recoverSceneFor3D({ background: true });
 }
 
 function captureStartupMapState() {
@@ -438,9 +421,10 @@ function configureMeasurementTools() {
   });
 }
 
-function configureTimeSliders() {
+function configureTimeSliders(onlyHost = null) {
   elements.timeSliders.forEach((slider) => {
     const host = slider.closest("arcgis-map, arcgis-scene");
+    if (onlyHost && host !== onlyHost) return;
     const timedLayers = host?.map?.allLayers?.toArray?.().filter((layer) => layer.timeInfo?.fullTimeExtent) || [];
     const starts = timedLayers.map((layer) => layer.timeInfo.fullTimeExtent.start?.getTime()).filter(Number.isFinite);
     const ends = timedLayers.map((layer) => layer.timeInfo.fullTimeExtent.end?.getTime()).filter(Number.isFinite);
@@ -615,17 +599,18 @@ function configureMapOverlays() {
   if (state.sceneReady && elements.scene.view) elements.scene.view.on("click", collapseMapOverlays);
 }
 
-async function recoverSceneFor3D() {
+async function recoverSceneFor3D({ background = false } = {}) {
   if (state.sceneReady) return true;
   if (state.sceneRecoveryPromise) return state.sceneRecoveryPromise;
 
   state.sceneRecoveryPromise = (async () => {
     elements.view3dButtons.forEach((button) => {
-      button.disabled = true;
+      button.disabled = !background;
       button.title = "Loading 3D scene…";
     });
-    announce("Loading the 3D scene. Please wait.");
+    if (!background) announce("Loading the 3D scene. Please wait.");
     try {
+      if (!elements.scene.itemId) elements.scene.itemId = APP_CONFIG.webSceneId;
       await waitForComponentView(elements.scene, 3);
       elements.scene.view.qualityProfile = "medium";
       elements.scene.view.environment = {
@@ -644,6 +629,7 @@ async function recoverSceneFor3D() {
         "Web Scene"
       );
       await ensureDerivedReadinessLayers();
+      configureTimeSliders(elements.scene);
       captureStartupMapState();
       window.__esriSceneView = elements.scene.view;
       window.__esriScene = elements.scene.view.map;
@@ -657,8 +643,9 @@ async function recoverSceneFor3D() {
       return true;
     } catch (error) {
       state.sceneReady = false;
-      console.error("3D scene recovery failed.", error);
-      announce("The 3D scene could not be loaded. The 2D map remains available.");
+      state.sceneLastError = { name: error?.name, message: error?.message, stack: error?.stack };
+      console[background ? "warn" : "error"]("3D scene recovery failed.", error);
+      if (!background) announce("The 3D scene could not be loaded. The 2D map remains available.");
       return false;
     } finally {
       elements.view3dButtons.forEach((button) => {
