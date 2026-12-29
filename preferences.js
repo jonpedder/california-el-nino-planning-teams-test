@@ -1,4 +1,4 @@
-const STORAGE_KEY = "california-el-nino-planning.preferences.v1";
+const STORAGE_KEY = "california-el-nino-planning-teams-test.preferences.v1";
 
 export const DEFAULT_PREFERENCES = Object.freeze({
   branding: Object.freeze({

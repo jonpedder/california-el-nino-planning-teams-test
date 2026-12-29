@@ -1,11 +1,11 @@
-import { APP_CONFIG as DEPLOYMENT_CONFIG } from "./config.js?v=workflow-audit1";
-import { loadPreferences, runtimeConfig, applyPreferences } from "./preferences.js?v=video-header1";
+import { APP_CONFIG as DEPLOYMENT_CONFIG } from "./config.js?v=teams-test1";
+import { loadPreferences, runtimeConfig, applyPreferences } from "./preferences.js?v=teams-test1";
 
 const APP_PREFERENCES = loadPreferences();
 const APP_CONFIG = runtimeConfig(DEPLOYMENT_CONFIG, APP_PREFERENCES);
 applyPreferences(APP_PREFERENCES);
 
-const [OAuthInfo, esriId, Portal, esriConfig, esriRequest, FeatureLayer, GroupLayer, geometryEngine, Graphic, GraphicsLayer, SketchViewModel, projectOperator, SpatialReference] = await $arcgis.import([
+const [OAuthInfo, esriId, Portal, esriConfig, esriRequest, FeatureLayer, GroupLayer, intersectionOperator, unionOperator, geodeticAreaOperator, Graphic, GraphicsLayer, SketchViewModel, projectOperator, SpatialReference] = await $arcgis.import([
   "@arcgis/core/identity/OAuthInfo.js",
   "@arcgis/core/identity/IdentityManager.js",
   "@arcgis/core/portal/Portal.js",
@@ -13,13 +13,26 @@ const [OAuthInfo, esriId, Portal, esriConfig, esriRequest, FeatureLayer, GroupLa
   "@arcgis/core/request.js",
   "@arcgis/core/layers/FeatureLayer.js",
   "@arcgis/core/layers/GroupLayer.js",
-  "@arcgis/core/geometry/geometryEngine.js",
+  "@arcgis/core/geometry/operators/intersectionOperator.js",
+  "@arcgis/core/geometry/operators/unionOperator.js",
+  "@arcgis/core/geometry/operators/geodeticAreaOperator.js",
   "@arcgis/core/Graphic.js",
   "@arcgis/core/layers/GraphicsLayer.js",
   "@arcgis/core/widgets/Sketch/SketchViewModel.js",
   "@arcgis/core/geometry/operators/projectOperator.js",
   "@arcgis/core/geometry/SpatialReference.js"
 ]);
+
+// Geometry operators replace the deprecated geometryEngine module; geodetic area needs its engine loaded first.
+const geodeticAreaReady = geodeticAreaOperator.load();
+const geometryEngine = {
+  intersect: (geometry, other) => intersectionOperator.execute(geometry, other),
+  union: (geometries) => unionOperator.executeMany(geometries),
+  geodesicArea: (geometry, unit) => {
+    if (!geodeticAreaOperator.isLoaded()) throw new Error("Geodetic area calculation is still loading.");
+    return geodeticAreaOperator.execute(geometry, { unit });
+  }
+};
 
 const elements = {
   authButton: document.querySelector("#auth-button"),
@@ -188,7 +201,8 @@ esriConfig.portalUrl = APP_CONFIG.portalUrl;
 const oauthInfo = new OAuthInfo({
   appId: APP_CONFIG.oauthClientId,
   portalUrl: APP_CONFIG.portalUrl,
-  popup: false
+  popup: false,
+  authNamespace: "california-el-nino-planning-teams-test"
 });
 esriId.registerOAuthInfos([oauthInfo]);
 
@@ -248,8 +262,10 @@ async function initializeAuthentication() {
     elements.authStatus.textContent = `Signed in as ${portal.user?.fullName || portal.user?.username || "portal user"}`;
     elements.sessionDot?.classList.add("connected");
     elements.authButton.textContent = "Sign out";
+    window.TeamsGate?.signedIn();
   } catch {
     state.signedIn = false;
+    window.TeamsGate?.signedOut("", window.TeamsGate?.hosted ? retryHostedSignIn : null);
     elements.authStatus.textContent = "Signed out — public planning layers available";
     elements.sessionDot?.classList.remove("connected");
     elements.authButton.textContent = "Sign in";
@@ -258,11 +274,21 @@ async function initializeAuthentication() {
   }
 }
 
+// In Teams the host owns sign-in, so asking for the credential again retrieves it from the host.
+async function retryHostedSignIn() {
+  await esriId.getCredential(`${APP_CONFIG.portalUrl}/sharing`);
+  window.location.reload();
+}
+
 async function handleAuthentication() {
   elements.authButton.loading = true;
   elements.authButton.disabled = true;
   try {
     if (state.signedIn) {
+      if (window.TeamsGate?.hosted) {
+        window.TeamsGate.requestSignOut();
+        return;
+      }
       esriId.destroyCredentials();
       state.signedIn = false;
       elements.authStatus.textContent = "Signed out — public planning layers available";
@@ -383,32 +409,32 @@ function captureStartupMapState() {
 
 function configureMeasurementTools() {
   elements.measurementPanels.forEach((panel) => {
-    const measurement = panel.querySelector("arcgis-measurement");
+    const tools = Object.fromEntries([...panel.querySelectorAll("[data-measure]")].map((tool) => [tool.dataset.measure, tool]));
     const helper = panel.querySelector(".measurement-helper");
-    const isScene = Boolean(panel.closest("arcgis-scene"));
-    const activate = (tool) => {
-      const activeTool = tool === "distance" && isScene ? "direct-line" : tool;
-      measurement.activeTool = activeTool;
-      if (helper) helper.hidden = true;
+    let activeTool = null;
+    const setActiveTool = (tool) => {
+      const next = tools[tool] ? tool : null;
+      if (activeTool && activeTool !== next) tools[activeTool].clear?.();
+      activeTool = next;
+      Object.entries(tools).forEach(([name, component]) => { component.hidden = name !== activeTool; });
+      if (helper) helper.hidden = Boolean(activeTool);
       panel.querySelectorAll("[data-measure-tool]").forEach((button) => {
-        button.setAttribute("aria-pressed", String(button.dataset.measureTool === tool));
+        button.setAttribute("aria-pressed", String(button.dataset.measureTool === activeTool));
       });
-      measurement.startMeasurement?.();
+      if (activeTool) tools[activeTool].start?.();
     };
     panel.querySelectorAll("[data-measure-tool]").forEach((button) => {
       button.addEventListener("click", () => {
         const tool = button.dataset.measureTool;
         if (tool === "clear") {
-          measurement.clear?.();
-          measurement.activeTool = null;
-          if (helper) helper.hidden = false;
-          panel.querySelectorAll("[data-measure-tool]").forEach((candidate) => candidate.setAttribute("aria-pressed", "false"));
+          if (activeTool) tools[activeTool].clear?.();
+          setActiveTool(null);
           return;
         }
-        activate(tool);
+        setActiveTool(tool);
       });
     });
-    measurement.activeTool = null;
+    setActiveTool(null);
   });
 }
 
@@ -1520,6 +1546,7 @@ async function estimatePopulationForGeometry(geometry, { maxBoundaryTracts = 300
   if ((boundaryIds || []).length > maxBoundaryTracts) {
     return { population: Math.max(0, Math.round(weightedPopulation)), tractCount, weighted: false, boundaryTractCount: boundaryIds.length };
   }
+  await geodeticAreaReady;
   for (let index = 0; index < (boundaryIds || []).length; index += 500) {
     const result = await layer.queryFeatures({ objectIds: boundaryIds.slice(index, index + 500), outFields: [populationField], returnGeometry: true });
     for (const tract of result.features) {
@@ -2929,6 +2956,7 @@ async function buildPolygonReport(geometry, label) {
 
   let areaSquareMiles = null;
   try {
+    await geodeticAreaReady;
     areaSquareMiles = Math.abs(geometryEngine.geodesicArea(geometry, "square-miles"));
   } catch (error) {
     console.warn("Polygon area measurement unavailable.", error);

@@ -8,12 +8,13 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
+  <script src="./src/teams-gate.js?v=20261230-1" data-app-name="El Ni?o Planning" data-app-slug="california-el-nino-planning-teams-test" data-pages="index.html, analysis.html, settings.html"></script>
   <title>California El Niño Planning</title>
   <link rel="stylesheet" href="https://js.arcgis.com/5.1/esri/themes/dark/main.css">
-  <link rel="stylesheet" href="./styles.css?v=unified-header2">
+  <link rel="stylesheet" href="./styles.css?v=teams-test1">
   <script type="module" src="https://js.arcgis.com/5.1/"></script>
-  <script type="module" src="./header.js?v=workflow-audit2"></script>
-  <script type="module" src="./app.js?v=video-header1"></script>
+  <script type="module" src="./header.js?v=teams-test1"></script>
+  <script type="module" src="./app.js?v=teams-test1"></script>
 </head>
 <body>
   <a class="skip-link" href="#map-region">Skip to map</a>
@@ -86,7 +87,8 @@
                 <button type="button" data-measure-tool="clear">Clear</button>
               </div>
               <p class="measurement-helper">Choose Distance or Area to begin measuring.</p>
-              <arcgis-measurement class="map-measurement"></arcgis-measurement>
+              <arcgis-distance-measurement-2d class="map-measurement" data-measure="distance" hidden></arcgis-distance-measurement-2d>
+              <arcgis-area-measurement-2d class="map-measurement" data-measure="area" hidden></arcgis-area-measurement-2d>
             </div>
           </arcgis-expand>
           <arcgis-expand class="time-expand" group="map-tools" slot="top-right" expand-icon="clock" expand-tooltip="Time tool">
@@ -137,7 +139,8 @@
                 <button type="button" data-measure-tool="clear">Clear</button>
               </div>
               <p class="measurement-helper">Choose Distance or Area to begin measuring.</p>
-              <arcgis-measurement class="map-measurement"></arcgis-measurement>
+              <arcgis-direct-line-measurement-3d class="map-measurement" data-measure="distance" hidden></arcgis-direct-line-measurement-3d>
+              <arcgis-area-measurement-3d class="map-measurement" data-measure="area" hidden></arcgis-area-measurement-3d>
             </div>
           </arcgis-expand>
           <arcgis-expand class="time-expand" group="map-tools" slot="top-right" expand-icon="clock" expand-tooltip="Time tool">

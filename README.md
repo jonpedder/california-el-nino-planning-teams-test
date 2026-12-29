@@ -1,5 +1,7 @@
 # California El Niño Planning
 
+> **Teams test copy:** this repository is a test copy of production for Microsoft Teams sign-in and the ArcGIS component migration. See [TEAMS_DEPLOYMENT.md](TEAMS_DEPLOYMENT.md).
+
 A no-build static ArcGIS application for county-level El Niño planning. It uses the ArcGIS Maps SDK for JavaScript 5.1 CDN/ESM loader, Calcite components supplied by that loader, and a CA Security Ops dark navy/gold visual system.
 
 > **Planning status:** The saved Web Map connects to 21 operational map/analysis layers from 20 verified public ArcGIS Online/Living Atlas items for forecast, advisory, post-fire hazard, roads, hospitals, shelters, cameras, fire, flood-hazard, structure, coastal-exposure, and Los Angeles debris-flow context. County indicators now report bounded screening counts from connected support layers, but they are not risk scores or operational decisions.
