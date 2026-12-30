@@ -6,7 +6,20 @@ const identityStorageKey = 'california-el-nino-planning-teams-test-identity-v1';
 const renewalLead = 5 * 60 * 1000;
 const renewalRetryDelay = 60 * 1000;
 
+const diagKey = 'california-el-nino-planning-teams-test-diag';
+export function diag(message) {
+  try {
+    const lines = JSON.parse(window.localStorage.getItem(diagKey) || '[]');
+    lines.push(`${new Date().toISOString().slice(11, 19)} ${message}`);
+    const recent = lines.slice(-25);
+    window.localStorage.setItem(diagKey, JSON.stringify(recent));
+    const element = document.getElementById('diag');
+    if (element) element.textContent = recent.join('\n');
+  } catch {}
+}
+
 export function startupMark(step) {
+  diag(step);
   console.info(`[El Niño Planning Test host startup] ${step} at ${Math.round(performance.now())} ms`);
 }
 
@@ -84,6 +97,7 @@ export function startTeamsHost(identityManager) {
   }
 
   function signOut(reason) {
+    diag(`signOut(${reason ?? ''}) from ${(new Error().stack || '').split('\n').slice(2, 4).map(s => s.trim()).join(' < ')}`);
     sessionGeneration += 1;
     clearTimeout(expiryTimer);
     frame.hidden = true;
@@ -196,6 +210,8 @@ export function startTeamsHost(identityManager) {
   }
 
   function openApp() {
+    const credential = currentCredential();
+    diag(`openApp token=${Boolean(credential?.token)} expiresIn=${Math.round(((credential?.expires ?? 0) - Date.now()) / 1000)}s canRenew=${canRenew()}`);
     if (!scheduleSession()) return;
     const url = new URL('index.html', base);
     url.searchParams.set('arcgis-auth-origin', location.origin);
@@ -214,10 +230,13 @@ export function startTeamsHost(identityManager) {
     button.disabled = true;
     error.textContent = suspensionWarning;
     try {
+      diag('sign-in clicked');
       const credential = await signInToTeams(identityManager, { refreshStorage: window.localStorage });
+      diag(`sign-in ok user=${credential?.userId}`);
       saveIdentity();
       openApp(credential);
-    } catch {
+    } catch (failure) {
+      diag(`sign-in failed: ${failure?.message || failure}`);
       identityManager.destroyCredentials();
       error.textContent = [suspensionWarning, 'Sign-in failed or the browser could not save the session. Please try again.'].filter(Boolean).join(' ');
     } finally {
@@ -231,7 +250,7 @@ export function startTeamsHost(identityManager) {
     registerSuspensionHandlers();
     window.addEventListener('message', createHostMessageHandler({
       frame, origin: location.origin, allowedPaths: paths,
-      getCredential: getSessionCredential,
+      getCredential: () => { diag('bridge credential requested'); return getSessionCredential(); },
       getSessionId: () => sessionGeneration,
       signOut
     }));
@@ -256,7 +275,8 @@ export function startTeamsHost(identityManager) {
       }
       if (credential) openApp(credential);
       else showSignIn();
-    } catch {
+    } catch (failure) {
+      diag(`restore failed: ${failure?.message || failure}`);
       showSignIn();
       error.textContent = 'The saved ArcGIS session could not be verified. Sign in again or retry.';
     }
