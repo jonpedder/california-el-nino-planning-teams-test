@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -36,12 +36,11 @@
         <button id="signIn" disabled>Sign in with ArcGIS</button>
       </div>
       <p id="error" role="alert"></p>
-      <pre id="diag" style="text-align:left;font-size:11px;white-space:pre-wrap;color:#9fb3c0"></pre>
     </div>
   </section>
   <iframe id="app" title="California El Niño Planning Teams Test" hidden></iframe>
   <script type="module">
-    import { startTeamsHost, startupMark } from './src/teams-host.js?v=20261230-2';
+    import { startTeamsHost, startupMark } from './src/teams-host.js?v=20261230-1';
     startupMark('host script ready');
     try {
       const { default: identityManager } = await $arcgis.import('@arcgis/core/identity/IdentityManager.js');
